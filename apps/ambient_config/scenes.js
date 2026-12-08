@@ -8,14 +8,15 @@
  *   rainbow    the whole cabin through every colour
  *   fade       slowly from the upper colour to the lower one and back
  *   wave       a band of colour rolling from one side of the cabin to the other (bus by bus)
+ *   chase      a running light: one bright spot going round the cabin light by light, the others glowing dim
  *   welcome    a sweep of the colour from the dash to the rear, once (then solid)
  *   pulse      red for 1.5 s, then the colour (Sport)
- * speed: 1 slow, 2 normal, 3 fast.
+ * speed: 4 very slow, 1 slow, 2 normal, 3 fast.
  */
-const KINDS = ['solid', 'breathing', 'rainbow', 'fade', 'wave'];
+const KINDS = ['solid', 'breathing', 'rainbow', 'fade', 'wave', 'chase'];
 const ONCE = { welcome: 2600, pulse: 2000 };
-const NAMES = { solid: 'Solid', breathing: 'Breathing', rainbow: 'Rainbow', fade: 'Smooth fade', wave: 'Colour wave', welcome: 'Welcome sweep', pulse: 'Sport pulse' };
-const PERIOD = { 1: 1.6, 2: 1, 3: 0.55 };      // x the base time of each animation
+const NAMES = { solid: 'Solid', breathing: 'Breathing', rainbow: 'Rainbow', fade: 'Smooth fade', wave: 'Colour wave', chase: 'Running light', welcome: 'Welcome sweep', pulse: 'Sport pulse' };
+const PERIOD = { 4: 2.6, 1: 1.6, 2: 1, 3: 0.55 };      // x the base time of each animation
 
 function hsv(h, s, v) {
     const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
@@ -74,6 +75,18 @@ function lightAt(scene, light, t) {
         const at = typeof light.bus === 'number' ? light.bus * 0.25 : light.y;
         const h = hueOf(base.rgb) + 60 * Math.sin(2 * Math.PI * (t / (5000 * k) - at));
         return { rgb: hsv((h + 360) % 360, 1, 1), bright: base.bright };
+    }
+    case 'chase': {
+        // where the light sits on a loop round the cabin (0..1): by its place on the car seen from above, so the spot
+        // runs dash -> one side -> rear -> other side; a light without a place by its bus
+        const pos = typeof light.x === 'number' && typeof light.y === 'number'
+            ? (Math.atan2(light.y - 0.5, light.x - 0.5) / (2 * Math.PI) + 1) % 1
+            : (typeof light.bus === 'number' ? light.bus * 0.5 : 0);
+        const head = (t / (7000 * k)) % 1;
+        let d = Math.abs(pos - head);
+        d = Math.min(d, 1 - d);                                 // round the loop
+        const f = d < 0.22 ? 0.5 + 0.5 * Math.cos(Math.PI * d / 0.22) : 0;
+        return { rgb: own.rgb, bright: Math.round(own.bright * (0.06 + 0.94 * f)) };
     }
     case 'welcome': {
         // the lights come on from the dash to the rear
